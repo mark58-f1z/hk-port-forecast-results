@@ -1,7 +1,23 @@
 const $=id=>document.getElementById(id),avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null,fmt=(v,p=1)=>v==null?'—':v.toLocaleString('zh-CN',{maximumFractionDigits:p}),pct=v=>v==null?'—':fmt(v*100)+'%';
 [...new Set(DATA.rows.map(r=>r.port))].forEach(p=>$('port').add(new Option(p,p)));
-function stats(a){let err=a.map(r=>r.pred-r.actual),score=r=>r.upper-r.lower+2/.3*Math.max(r.lower-r.actual,r.actual-r.upper,0),total=a.reduce((s,r)=>s+r.actual,0);return {n:a.length,mae:avg(err.map(Math.abs)),rmse:avg(err.map(e=>e*e))==null?null:Math.sqrt(avg(err.map(e=>e*e))),wape:total?err.reduce((s,e)=>s+Math.abs(e),0)/total:null,bias:avg(err),cov:avg(a.map(r=>+(r.actual>=r.lower&&r.actual<=r.upper))),width:avg(a.map(r=>r.upper-r.lower)),ws:avg(a.map(score)),mase:avg(a.map(r=>r.mase).filter(Number.isFinite))}}
-function render(){let all=DATA.rows.filter(r=>(!$('port').value||r.port==$('port').value)&&(!$('market').value||r.market==$('market').value)&&r.date>=$('start').value&&r.date<=$('end').value),a=all.filter(r=>r.eligible&&r.actual!=null),s=stats(a);$('status').textContent=`公开预测截至 ${DATA.cutoff} · 官方实际值截至 ${DATA.latest} · 当前已评估 ${s.n} / ${all.filter(r=>r.eligible).length} 个观测。${s.n?'指标按原提交计算。':'所选范围暂无可评估数据。'}`;$('cards').innerHTML=[['平均绝对误差 MAE',fmt(s.mae),'人次 · 越低越好'],['加权绝对百分比 WAPE',pct(s.wape),'按实际客流规模加权'],['70% 区间覆盖率',pct(s.cov),'目标 70% · 需结合宽度'],['平均 Winkler 得分',fmt(s.ws),'人次 · 宽度与漏覆盖联合惩罚'],['RMSE',fmt(s.rmse),'人次 · 关注大误差'],['平均预测偏差',fmt(s.bias),'正值高估，负值低估'],['平均区间宽度',fmt(s.width),'人次 · 越窄不一定越好'],['参考 MASE',fmt(s.mase,3),s.mase==null?'所选范围暂无可评估数据':'当前筛选范围 · 越低越好']].map(([k,v,n])=>`<div class="card">${k}<b>${v}</b><span>${n}</span></div>`).join('');let groups=[...new Set(all.map(r=>r.port+' / '+r.market))];$('table').innerHTML=groups.map(g=>{let t=stats(a.filter(r=>r.port+' / '+r.market==g));return `<tr><td>${g}</td><td>${t.n}</td><td>${fmt(t.mae)}</td><td>${pct(t.wape)}</td><td>${fmt(t.bias)}</td><td>${fmt(t.mase,3)}</td><td>${pct(t.cov)}</td><td>${fmt(t.width)}</td><td>${fmt(t.ws)}</td></tr>`}).join('');
+function stats(a){let err=a.map(r=>r.pred-r.actual),score=r=>r.upper-r.lower+2/.3*Math.max(r.lower-r.actual,r.actual-r.upper,0),total=a.reduce((s,r)=>s+r.actual,0);return {n:a.length,mae:avg(err.map(Math.abs)),rmse:avg(err.map(e=>e*e))==null?null:Math.sqrt(avg(err.map(e=>e*e))),wape:total?err.reduce((s,e)=>s+Math.abs(e),0)/total:null,bias:avg(err),cov:avg(a.map(r=>+(r.actual>=r.lower&&r.actual<=r.upper))),width:avg(a.map(r=>r.upper-r.lower)),ws:avg(a.map(score)),bias2:avg(a.map(r=>r.plan2-r.actual)),mase2:avg(a.map(r=>r.mase2).filter(Number.isFinite)),mase:avg(a.map(r=>r.mase).filter(Number.isFinite))}}
+function render(){let all=DATA.rows.filter(r=>(!$('port').value||r.port==$('port').value)&&(!$('market').value||r.market==$('market').value)&&r.date>=$('start').value&&r.date<=$('end').value),a=all.filter(r=>r.eligible&&r.actual!=null),s=stats(a);$('status').textContent=`公开预测截至 ${DATA.rows.reduce((d,r)=>r.date>d?r.date:d,'')} · 官方实际值截至 ${DATA.latest} · 当前已评估 ${s.n} / ${all.filter(r=>r.eligible).length} 个观测。${s.n?'两组预测使用相同观测，方案二仅作回顾性对照。':'所选范围暂无可评估数据。'}`;const card=([k,v,n,style=''])=>`<div class="card ${style}">${k}<b>${v}</b><span>${n}</span></div>`;
+const note=s.n?'越低越好':'暂无可评估数据', sign='人次 · 正值高估，负值低估';
+$('compare').innerHTML=[
+ ['原提交 · MASE',fmt(s.mase,3),note,'base'],
+ ['方案二 · MASE',fmt(s.mase2,3),note,'alt'],
+ ['原提交 · 平均预测偏差',fmt(s.bias),sign,'base'],
+ ['方案二 · 平均预测偏差',fmt(s.bias2),sign,'alt']
+].map(card).join('');
+$('cards').innerHTML=[
+ ['平均绝对误差 MAE',fmt(s.mae),'人次 · 越低越好'],
+ ['加权绝对百分比 WAPE',pct(s.wape),'按实际客流规模加权'],
+ ['RMSE',fmt(s.rmse),'人次 · 关注大误差'],
+ ['70% 区间覆盖率',pct(s.cov),'目标 70% · 需结合宽度'],
+ ['平均区间宽度',fmt(s.width),'人次 · 越窄不一定越好'],
+ ['平均 Winkler 得分',fmt(s.ws),'人次 · 宽度与漏覆盖联合惩罚']
+].map(card).join('');
+let groups=[...new Set(all.map(r=>r.port+' / '+r.market))];$('table').innerHTML=groups.map(g=>{let t=stats(a.filter(r=>r.port+' / '+r.market==g));return `<tr><td>${g}</td><td>${t.n}</td><td>${fmt(t.mase,3)}</td><td>${fmt(t.mase2,3)}</td><td>${fmt(t.bias)}</td><td>${fmt(t.bias2)}</td><td>${fmt(t.mae)}</td><td>${pct(t.wape)}</td><td>${pct(t.cov)}</td><td>${fmt(t.width)}</td><td>${fmt(t.ws)}</td></tr>`}).join('');
 const ds=[...new Set(all.map(r=>r.date))].sort();
 const daily=ds.map(d=>{
   const rows=all.filter(r=>r.date===d);
@@ -10,7 +26,7 @@ const daily=ds.map(d=>{
 });
 const single=groups.length===1;
 const show=$('showPlan2').checked;
-$('legend').textContent=(single?'浅蓝色为原提交的 70% 预测区间。':'各序列按日求和，选择单口岸与单客源可查看预测区间。')+'方案二为回顾性对照，评分沿用原提交。';
+$('legend').textContent=(single?'浅蓝色为原提交的 70% 预测区间。':'各序列按日求和，选择单口岸与单客源可查看预测区间。')+'勾选框仅控制方案二曲线的显示。';
 const box=$('chart'), detail=$('readout');
 if(!daily.length){box.textContent='所选日期内没有预测数据。';detail.textContent='';return;}
 const max=Math.max(1,...daily.map(r=>Math.max(r.p,r.q??0,r.y??0,single?r.u:0)))*1.12;
